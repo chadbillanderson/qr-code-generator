@@ -1,0 +1,17 @@
+A simple QR code generator that respects your privacy.
+
+<b>No ads. No tracking. No permissions.</b>
+This app doesn't even request internet access, so nothing you type, including your Wi-Fi password, can ever leave your phone. Check it yourself in Android Settings → Apps → QR Code Generator → Permissions.
+
+<b>What it does</b>
+• Text and link QR codes, including emoji and any language
+• Wi-Fi QR codes: guests scan and join your network without typing the password
+• Choose the error-correction level (L, M, Q or H)
+• Custom foreground and background colours
+• Share or save as PNG (256 to 2048 px) or as a scalable SVG for print
+• Works fully offline
+
+<b>Open source</b>
+The source code is public under the MIT license, so anyone can check exactly what the app does. The same generator also runs on the web at qr.chadbillanderson.com.
+
+QR Code is a registered trademark of DENSO WAVE INCORPORATED.

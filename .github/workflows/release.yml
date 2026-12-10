@@ -1,0 +1,65 @@
+name: release
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: write   # to create the GitHub Release
+jobs:
+  aab:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+      - run: npm ci
+      - run: npx cap sync android
+      - name: Version from tag
+        # v1.2.3 -> versionName 1.2.3, versionCode 10203. Deterministic, so it always increases
+        # with the tag and never depends on CI run numbering. (Minor and patch must stay below 100.)
+        run: |
+          name="${GITHUB_REF_NAME#v}"
+          IFS=. read -r major minor patch <<< "$name"
+          if [ "$minor" -ge 100 ] || [ "$patch" -ge 100 ]; then echo "::error::minor/patch must be < 100"; exit 1; fi
+          echo "VERSION_NAME=$name" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$((major * 10000 + minor * 100 + patch))" >> "$GITHUB_ENV"
+      - name: Decode upload keystore
+        env:
+          UPLOAD_KEYSTORE_B64: ${{ secrets.UPLOAD_KEYSTORE_B64 }}
+        run: |
+          echo "$UPLOAD_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          echo "UPLOAD_KEYSTORE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+      - name: Build signed AAB and APK
+        working-directory: android
+        env:
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon bundleRelease assembleRelease
+      - name: Check the APK requests no network permission
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          perms=$("$ANDROID_HOME/build-tools/37.0.0/aapt" dump permissions "$apk")
+          echo "$perms"
+          if echo "$perms" | grep -qE "android.permission.(INTERNET|ACCESS_NETWORK_STATE)"; then
+            echo "::error::APK requests a network permission"; exit 1
+          fi
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir out
+          cp android/app/build/outputs/bundle/release/app-release.aab "out/qr-code-generator-$VERSION_NAME.aab"
+          cp android/app/build/outputs/apk/release/app-release.apk "out/qr-code-generator-$VERSION_NAME.apk"
+          (cd out && sha256sum * > SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" out/* --title "$GITHUB_REF_NAME" --generate-notes
+      - name: Remove keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
