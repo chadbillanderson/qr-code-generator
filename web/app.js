@@ -159,22 +159,35 @@
   els.svg.addEventListener('click', function () {
     if (current) output(new Blob([svgString(current)], { type: 'image/svg+xml' }), filename('svg'));
   });
+  function copied() {
+    els.status.textContent = 'Copied to clipboard.';
+    // Swap the icon to a checkmark for 2s; restart the timer on repeat clicks.
+    els.copy.classList.add('copied');
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(function () { els.copy.classList.remove('copied'); }, 2000);
+  }
+
+  // Android app: the WebView can't put images on the clipboard, so the PNG goes to the
+  // app cache and a small native plugin (ImageClipboardPlugin.java) copies it as a real image.
+  function copyNative(blob) {
+    var P = window.Capacitor.Plugins;
+    var name = 'clipboard-' + filename('png');
+    blobToBase64(blob).then(function (data) {
+      return P.Filesystem.writeFile({ path: name, data: data, directory: 'CACHE' });
+    }).then(function () {
+      return P.ImageClipboard.copy({ path: name });
+    }).then(copied, function () {
+      els.status.textContent = 'Could not copy. Use Share instead.';
+    });
+  }
+
   els.copy.addEventListener('click', function () {
     if (!current) return;
     pngBlob(function (b) {
-      if (!(navigator.clipboard && window.ClipboardItem)) { shareNative(b, filename('png')); return; }
+      if (native) { copyNative(b); return; }
       navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]).then(
-        function () {
-          els.status.textContent = 'Copied to clipboard.';
-          // Swap the icon to a checkmark for 2s; restart the timer on repeat clicks.
-          els.copy.classList.add('copied');
-          clearTimeout(copiedTimer);
-          copiedTimer = setTimeout(function () { els.copy.classList.remove('copied'); }, 2000);
-        },
-        function () {
-          if (native) shareNative(b, filename('png'));
-          else els.status.textContent = 'Your browser blocked the copy. Use Download instead.';
-        }
+        copied,
+        function () { els.status.textContent = 'Your browser blocked the copy. Use Download instead.'; }
       );
     });
   });
